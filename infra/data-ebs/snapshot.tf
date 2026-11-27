@@ -33,8 +33,10 @@ resource "aws_dlm_lifecycle_policy" "sqlite_data" {
     target_tags    = local.backup_tags
 
     # DLM 시각은 UTC다. 18:00 UTC는 다음 날 03:00 KST다.
+    # DLM은 스냅샷을 찍은 스케줄의 이름으로 관리한다.
+    # 이름을 바꾸면 이미 찍힌 스냅샷은 보관 기간이 지나도 자동으로 지워지지 않으므로, 보관 기간을 바꿔도 이름은 그대로 둔다.
     schedule {
-      name = "daily-30-days"
+      name = "daily"
 
       create_rule {
         interval      = 24
@@ -43,29 +45,8 @@ resource "aws_dlm_lifecycle_policy" "sqlite_data" {
       }
 
       retain_rule {
-        interval      = 30
+        interval      = 7
         interval_unit = "DAYS"
-      }
-
-      copy_tags = false
-      tags_to_add = {
-        Name   = "${var.name_prefix}-sqlite-data"
-        Backup = local.backup_tags.Backup
-      }
-    }
-
-    # 매월 말일(L) 18:00 UTC, 즉 다음 달 1일 03:00 KST에 찍어 전월 말일 업무분까지 담는다.
-    # DLM은 시간대를 지정할 수 없어 UTC 말일로 KST 1일을 맞춘다.
-    schedule {
-      name = "monthly-12-months"
-
-      create_rule {
-        cron_expression = "cron(0 18 L * ? *)"
-      }
-
-      retain_rule {
-        interval      = 12
-        interval_unit = "MONTHS"
       }
 
       copy_tags = false
@@ -89,7 +70,7 @@ resource "aws_rbin_rule" "sqlite_data_snapshots" {
   }
 
   retention_period {
-    retention_period_value = 28
+    retention_period_value = 21
     retention_period_unit  = "DAYS"
   }
 }
