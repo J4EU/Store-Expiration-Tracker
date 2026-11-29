@@ -17,7 +17,8 @@
 
 - 인증서 보관 위치와 갱신 방식 ([Issue #92](https://github.com/J4EU/Store-Expiration-Tracker/issues/92))
 - 시크릿 주입 방식 고도화 ([Issue #65](https://github.com/J4EU/Store-Expiration-Tracker/issues/65))
-- 이미지 registry, 배포 자동화, 백업·복원
+- 이미지 registry, 배포 자동화
+- Data EBS 백업·복원 ([Data EBS 백업·복구 전략](../data-ebs-backup-and-recovery.md), [Data EBS 스냅샷 복원](data-ebs-snapshot-restore.md))
 
 명령의 실행 위치는 각 단계 제목에 `[로컬]`, `[EC2]`, `[Cloudflare]`로 표시한다.
 
@@ -57,7 +58,7 @@ terraform -chdir=infra/state-bucket apply
 terraform -chdir=infra/data-ebs output data_volume_id
 ```
 
-Data EBS가 아직 없을 때만 새로 만든다.
+Data EBS가 아직 없을 때만 새로 만든다. 이 apply는 Data EBS와 함께 스냅샷 정책(DLM 정책, DLM용 IAM 역할, Recycle Bin 규칙)도 만든다.
 
 ```bash
 cp infra/data-ebs/terraform.tfvars.example infra/data-ebs/terraform.tfvars
@@ -347,6 +348,8 @@ sudo ls -l /srv/store-expiration-tracker/data
 
 EC2를 start해도 컨테이너는 자동으로 시작되지 않는다. public IP는 EIP이므로 stop/start 뒤에도 바뀌지 않는다. 인증서도 루트 볼륨에 남아 있어 다시 발급하지 않는다.
 
+Data EBS 스냅샷은 매일 03:00(KST)에 찍히고, EC2가 stop된 상태에서 찍혀야 한다. 업무가 끝나면 03:00 전에 EC2를 stop한다.
+
 [EC2] SSH로 접속해 mount를 확인한 뒤 실행한다.
 
 ```bash
@@ -357,9 +360,68 @@ docker compose -f compose.ec2.yaml up --wait
 
 이후 9단계로 확인한다. 기존 데이터가 그대로 보여야 한다.
 
-## 11. 코드 변경 재배포 [EC2]
+## 11. 코드 변경 재배포
+
+### 11-1. 사건 직전 수동 스냅샷 [로컬]
+
+앱 배포, 스키마 마이그레이션, 스냅샷 복원, 로컬 사본 복원([Issue #113](https://github.com/J4EU/Store-Expiration-Tracker/issues/113)) 직전에 찍는다. 기준과 이유는 [ADR-0003](../adr/0003-remove-monthly-snapshots-and-use-event-based-manual-snapshots.md)을 따른다.
 
 ```bash
+cd infra
+export AWS_DEFAULT_REGION=ap-northeast-2
+EVENT=deploy
+BACKUP_TAG=store-expiration-tracker-sqlite-data
+VOL_ID=$(terraform -chdir=data-ebs output -raw data_volume_id)
+INSTANCE_ID=$(terraform output -raw instance_id)
+echo "$EVENT $VOL_ID $INSTANCE_ID"
+```
+
+`EVENT`에는 `deploy`, `migration`, `snapshot-restore`, `local-restore` 중 하나를 넣는다.
+
+EC2를 stop하고 스냅샷을 찍는다.
+
+```bash
+aws ec2 stop-instances --instance-ids "$INSTANCE_ID"
+aws ec2 wait instance-stopped --instance-ids "$INSTANCE_ID"
+SNAP_ID=$(aws ec2 create-snapshot --volume-id "$VOL_ID" \
+  --description "Before $EVENT" \
+  --tag-specifications "ResourceType=snapshot,Tags=[{Key=Name,Value=$BACKUP_TAG-manual},{Key=Backup,Value=$BACKUP_TAG},{Key=Event,Value=$EVENT}]" \
+  --query SnapshotId --output text)
+aws ec2 wait snapshot-completed --snapshot-ids "$SNAP_ID"
+```
+
+`wait`가 오류 없이 끝나면 상태가 `completed`다. `Backup` 태그가 있어 지워도 Recycle Bin에 남고, `Event` 태그로 DLM 스냅샷과 구분한다.
+
+수동 스냅샷 목록을 본다.
+
+```bash
+aws ec2 describe-snapshots --owner-ids self \
+  --filters "Name=tag:Backup,Values=$BACKUP_TAG" Name=tag-key,Values=Event \
+  --query 'sort_by(Snapshots,&StartTime)[].[SnapshotId,StartTime,State,Tags[?Key==`Event`]|[0].Value]' \
+  --output table
+```
+
+최근 2개만 남긴다. 3개 이상이면 가장 오래된 것부터 지운다. 지운 스냅샷은 Recycle Bin에 21일 동안 남는다.
+
+```bash
+aws ec2 delete-snapshot --snapshot-id <가장 오래된 snapshot-id>
+```
+
+스냅샷 복원 직전이면 start하지 않고 [Data EBS 스냅샷 복원](data-ebs-snapshot-restore.md)의 2단계로 넘어간다. 그 밖에는 EC2를 start한다.
+
+```bash
+aws ec2 start-instances --instance-ids "$INSTANCE_ID"
+aws ec2 wait instance-running --instance-ids "$INSTANCE_ID"
+```
+
+앱 배포와 스키마 마이그레이션은 11-2로 이어간다.
+
+### 11-2. 재배포 [EC2]
+
+SSH로 접속해 mount를 확인한 뒤 실행한다. 스키마 변경은 backend가 시작할 때 적용되므로, 스키마 마이그레이션도 이 절차로 배포한다.
+
+```bash
+findmnt /srv/store-expiration-tracker/data
 cd Store-Expiration-Tracker
 git pull
 docker compose -f compose.ec2.yaml up --build --wait
