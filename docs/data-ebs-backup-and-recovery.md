@@ -1,6 +1,6 @@
 # Data EBS 백업·복구 전략
 
-이 문서는 Data EBS의 SQLite 데이터를 무엇으로 백업하고, 장애가 나면 어떤 규칙으로 복구하는지 기록한다. 결정 과정과 근거는 [Issue #98](https://github.com/J4EU/Store-Expiration-Tracker/issues/98)의 코멘트에 있다. 복원 명령은 [Data EBS 스냅샷 복원](operations/data-ebs-snapshot-restore.md)을 따른다.
+이 문서는 Data EBS의 SQLite 데이터를 무엇으로 백업하고, 장애가 나면 어떤 규칙으로 복구하는지 기록한다. 결정 과정과 근거는 [Issue #98](https://github.com/J4EU/Store-Expiration-Tracker/issues/98)과 [Issue #130](https://github.com/J4EU/Store-Expiration-Tracker/issues/130)의 코멘트에 있다. 복원 명령은 [Data EBS 스냅샷 복원](operations/data-ebs-snapshot-restore.md)을 따른다.
 
 ## 범위
 
@@ -13,17 +13,24 @@
 - 스냅샷 이상 감지: [Issue #114](https://github.com/J4EU/Store-Expiration-Tracker/issues/114)
 - 자격 증명 유출 시 스냅샷 삭제 방지: [Issue #125](https://github.com/J4EU/Store-Expiration-Tracker/issues/125)
 - EC2 start/stop 자동화: [Issue #111](https://github.com/J4EU/Store-Expiration-Tracker/issues/111)
+- 정기 복구 테스트: [Issue #131](https://github.com/J4EU/Store-Expiration-Tracker/issues/131)
+- 스냅샷을 비교해 바뀐 상품을 찾는 절차: [Issue #132](https://github.com/J4EU/Store-Expiration-Tracker/issues/132)
 
 Root EBS에 쌓인 데이터는 Data EBS 스냅샷에 담기지 않는다. Data EBS가 mount되지 않은 채 앱이 뜨는 문제는 [Issue #110](https://github.com/J4EU/Store-Expiration-Tracker/issues/110)에서 다룬다.
 
 ## 지키려는 데이터
 
-| 데이터        | 잃었을 때                                                                                  | 우선순위  |
-| ------------- | ------------------------------------------------------------------------------------------ | --------- |
-| 상품 목록     | 하나씩 수동으로 등록해 쌓은 데이터다. 통째로 잃으면 다시 등록하는 데 몇 주가 걸릴 수 있다. | 가장 높음 |
-| 소비기한 정보 | 운영자 혼자 다시 검사해도 일주일 안에 회복할 수 있다.                                      | 중간      |
-| 폐기 이력     | 점포 시스템 `수불 - 통합폐기조회`에서 날짜를 지정해 다시 조회할 수 있다.                   | 낮음      |
-| 관리자 계정   | 앱이 시작할 때 `ADMIN_PASSWORD` 환경 변수로 다시 만든다.                                   | 낮음      |
+| 데이터 | 값의 정답이 있는 곳 | 잃었을 때 | 우선순위 |
+| --- | --- | --- | --- |
+| 상품 목록 | 상품명은 POS에서 다시 확인한다. 어떤 상품을 등록해 두었는가라는 목록 자체는 DB에만 있다. | 하나씩 수동으로 등록해 쌓은 목록이라, 통째로 잃으면 다시 등록하는 데 몇 주가 걸릴 수 있다. | 가장 높음 |
+| 소비기한 정보 | 진열대 | 운영자 혼자 다시 검사해도 일주일 안에 회복할 수 있다. | 중간 |
+| 폐기 이력 | 점포 시스템 `수불 - 통합폐기조회` | 날짜를 지정해 다시 조회할 수 있다. | 낮음 |
+| 관리자 계정 | `ADMIN_PASSWORD` 환경 변수 | 앱이 시작할 때 다시 만든다. | 낮음 |
+
+값의 정답은 대부분 DB 밖에 있다. 스냅샷이 지키는 것은 상품 목록 자체와, 값을 한꺼번에 바꿀 수 있는 사건 직전의 상태다.
+
+- 소비기한 정보가 틀어지는 경우는 대부분 입력할 때의 휴먼 에러라 스냅샷으로 막지 못한다. 시간이 지나면 스스로 낡는 데이터라, 오래된 스냅샷일수록 되살릴 가치가 떨어진다.
+- 상품명을 잘못 고치거나 소비기한을 잘못 입력하는 것 같은 작은 휴먼 에러는 스냅샷이 아니라 서비스 계층에서 줄인다([ADR-0003](adr/0003-remove-monthly-snapshots-and-use-event-based-manual-snapshots.md)).
 
 ## RPO
 
@@ -37,40 +44,40 @@ RPO는 최대 한 회차(그날 입력분)다.
 
 ## 스냅샷 구성
 
-구성은 [infra/data-ebs/snapshot.tf](../infra/data-ebs/snapshot.tf)에 있다.
+일간 스냅샷과 Recycle Bin 구성은 [infra/data-ebs/snapshot.tf](../infra/data-ebs/snapshot.tf)에 있다. 사건 직전 수동 스냅샷은 [EC2 Manual Deploy Runbook](operations/ec2-manual-deploy.md)의 11-1을 따른다.
 
-| 항목        | 값                                                               |
-| ----------- | ---------------------------------------------------------------- |
-| 생성 방식   | Data Lifecycle Manager(DLM) 정책 하나                            |
-| 대상        | `Backup` 태그가 붙은 볼륨                                        |
-| 일간 스냅샷 | 매일 03:00(KST) 시작, 30일 보관                                  |
-| 월간 스냅샷 | 매월 1일 03:00(KST) 시작(전월 말일 업무분까지 담음), 12개월 보관 |
-| 삭제 방지   | `Backup` 태그가 붙은 스냅샷을 지우면 Recycle Bin에 28일 보존     |
+| 항목 | 값 |
+| --- | --- |
+| 일간 스냅샷 | Data Lifecycle Manager(DLM) 정책 하나로 `Backup` 태그가 붙은 볼륨을 매일 03:00(KST)에 찍고, 7일 보관 |
+| 사건 직전 스냅샷 | 앱 배포, 스키마 마이그레이션, 스냅샷 복원, 로컬 사본 복원 직전에 수동으로 찍고, 최근 2개 유지 |
+| 삭제 방지 | `Backup` 태그가 붙은 스냅샷을 지우면 Recycle Bin에 21일 보존 |
+
+월간 스냅샷은 두지 않는다. 이유는 [ADR-0003](adr/0003-remove-monthly-snapshots-and-use-event-based-manual-snapshots.md)에 있다.
 
 ### 시점
 
 - DLM은 지정 시각부터 1시간 안에 시작한다. 03:00은 03:00~04:00에 시작하므로, 한국 날짜로는 항상 업무일 다음 날이다.
 - EC2를 켜지 않은 날에도 똑같이 찍는다. 복원 지점은 업무 회차보다 일수로 따지는 것이 일관적이다.
-- 월간 스냅샷은 그달의 마지막 상태를 남긴다. DLM은 시간대를 지정할 수 없어, UTC 기준 매월 말일 18:00(`L`)으로 KST 1일 03:00을 맞춘다. 비활성 테스트 정책으로 DLM이 `L`을 받아 주는 것을 확인했다.
+- 사건 직전 스냅샷은 사건을 일으키는 운영자가 그 직전에 찍는다. 사건은 모두 운영자가 일으키고 날짜를 미리 안다.
 
 ### stop 상태 전제
 
-스냅샷은 EC2가 stop된 상태에서 찍혀야 한다. 실행 중에 찍으면 crash-consistent일 뿐이라, 복원 후 DB가 정상인지 따로 확인해야 한다.
+스냅샷은 EC2가 stop된 상태에서 찍혀야 한다. 실행 중에 찍으면 crash-consistent일 뿐이라, 복원 후 DB가 정상인지 따로 확인해야 한다. 사건 직전 수동 스냅샷도 EC2를 stop한 뒤에 찍는다.
 
 - DLM은 EC2가 stop됐는지 보장하지 않는다. 지금은 업무가 끝나면 수동으로 stop하고, 자동 stop은 #111에서 다룬다.
 - 복구 중이라도 03:00 전에는 EC2를 stop한다. 아래 복구 규칙을 따른다.
 
 ### 보관 기간
 
-- 일간 30일: 사고를 바로 알았을 때 볼륨을 통째로 되돌리는 용도다.
-- 월간 12개월: 상품 목록이 조용히 망가진 것을 몇 달 뒤에 발견했을 때 쓰는 용도다. 점검은 상품이 진열된 라인 단위로 하므로, 소비기한이 먼 상품도 넉넉하게 6~8개월 안에 다시 확인된다. 12개월은 여기에 여유를 더한 값이다.
-- 12개월이 지나 지워지는 것은 데이터가 아니라 그 시점으로 돌아갈 수 있는 복원 지점이다.
-- Recycle Bin 28일: 스냅샷이 지워진 것을 알아차리는 데 3주면 된다고 보고 여유를 더했다.
+- 일간 7일: 최근의 완전한 상태로 되돌리는 용도다. EBS 고장이나 mount 누락(#110)처럼 조용하지 않은 사고는 다음 기동 때 드러나므로, 출근하지 않는 기간만큼 거슬러 갈 수 있으면 된다. 7일은 가장 길게 잡은 부재 추정치다. 올해 가장 길게 비운 기간은 3일이었다.
+- 사건 직전 최근 2개: 나중에 이상을 발견하면 지금 DB와 비교해 바뀐 상품을 찾는 기준으로 쓴다. 의심할 대상은 직전 사건이면 충분하고, 1개는 여유분이다. DLM이 관리하지 않으므로 2개를 넘으면 직접 지운다.
+- Recycle Bin 21일: 2주 간격 정기 복구 테스트(#131)에서 스냅샷이 지워진 것을 알아차린다고 보고 1주 여유를 더했다. 정기 복구 테스트는 아직 없다.
+- DLM이 지운 스냅샷이 Recycle Bin에 더 남는 기간은 보관 기간의 여유분으로 계산하지 않는다. Recycle Bin은 실수로 지운 스냅샷을 되살리는 용도다.
 
 ### `Backup` 태그 주의
 
 - `Backup` 태그가 없는 볼륨은 DLM이 찍지 않는다. 복원하며 새 볼륨을 만들면 반드시 태그를 붙인다.
-- `Backup` 태그가 없는 스냅샷은 Recycle Bin 규칙에 해당하지 않아, 지우면 바로 사라진다. 보호가 필요한 수동 스냅샷에는 태그를 붙인다.
+- `Backup` 태그가 없는 스냅샷은 Recycle Bin 규칙에 해당하지 않아, 지우면 바로 사라진다. 사건 직전 수동 스냅샷에는 반드시 태그를 붙인다.
 
 ## 복구 규칙
 
@@ -126,8 +133,10 @@ RPO는 최대 한 회차(그날 입력분)다.
 - 복원 단위가 볼륨 전체라, 일부 데이터만 되돌리려면 수작업이 필요하다.
 - 복원하면 볼륨 ID가 바뀌어 `infra/data-ebs` state를 새 볼륨으로 맞춰야 한다.
 - 보관 기간보다 늦게 발견한 손상은 복구할 수 없다.
+- 사건 직전 스냅샷은 사람이 찍으므로 깜빡하면 남지 않는다. 이때는 사건 바로 전 회차의 일간 스냅샷과 대조하고, 그 회차 이후의 정상 입력분이 비교 결과에 섞인다. 일간 스냅샷은 7일 보관이므로 그 안에 알아차려야 한다.
+- 문제를 알아차리기 전에 사건이 두 번 더 일어나면, 문제를 일으킨 사건 직전의 스냅샷이 먼저 지워질 수 있다.
 - 스냅샷이 같은 계정·리전에만 있어, 계정이 정지되거나 해지되면 볼륨과 함께 사라진다. AWS 밖 사본(#113)으로 대비한다.
-- 보관 기간이 지나 DLM이 지운 스냅샷도 Recycle Bin에 28일 남는다. 그동안 같은 요금이 나오고, 일간 스냅샷은 최대 약 58일 남는다.
+- 보관 기간이 지나 DLM이 지운 스냅샷도 Recycle Bin에 21일 남는다. 그동안 같은 요금이 나오고, 일간 스냅샷은 최대 약 28일 남는다.
 - 자격 증명을 가진 침입자가 Recycle Bin 규칙까지 끄고 스냅샷을 지우는 경우는 막지 못한다(#125).
 - #113이 끝나기 전에는 대체 수단이 없어, 22:30 마감 전에 그날 소비기한을 확인하지 못할 수 있다. 그래서 #113은 실데이터 마이그레이션(실제 운영 시작) 전에 끝낸다.
 
@@ -137,10 +146,14 @@ RPO는 최대 한 회차(그날 입력분)다.
 - 실사용 시작 시각(21:00)이 바뀔 때
 - 근무 일정이 바뀌어 다음 날 바로 진열대를 다시 확인할 수 없게 될 때
 - 폐기 이력 조회 기능이 생기거나, 점포 시스템으로 되살릴 수 없고 이 DB에만 있는 데이터가 늘어날 때
+- #113의 로컬 사본이 생길 때(Recycle Bin 보존 기간)
+- 배포 같은 사건이 잦아지거나, 사건 직전 수동 스냅샷을 자동화할 때
 
 ## References
 
 - [Issue #98](https://github.com/J4EU/Store-Expiration-Tracker/issues/98)
+- [Issue #130](https://github.com/J4EU/Store-Expiration-Tracker/issues/130)
+- [ADR-0003](adr/0003-remove-monthly-snapshots-and-use-event-based-manual-snapshots.md)
 - [Issue #81](https://github.com/J4EU/Store-Expiration-Tracker/issues/81)
 - [Data EBS Lifecycle](decisions/data-ebs-lifecycle.md)
 - [Infrastructure and Data Lifecycle](infrastructure-and-data-lifecycle.md)

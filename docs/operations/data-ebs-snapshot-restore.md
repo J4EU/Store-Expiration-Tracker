@@ -161,7 +161,7 @@ docker compose -f compose.ec2.yaml up --wait
 
 ## 지운 스냅샷 되살리기 [로컬]
 
-`Backup` 태그가 붙은 스냅샷은 지운 뒤 28일 동안 Recycle Bin에 남는다. 태그가 없는 스냅샷은 지우면 바로 사라진다.
+`Backup` 태그가 붙은 스냅샷은 지운 뒤 21일 동안 Recycle Bin에 남는다. 태그가 없는 스냅샷은 지우면 바로 사라진다.
 
 ```bash
 aws ec2 list-snapshots-in-recycle-bin
