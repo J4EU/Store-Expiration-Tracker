@@ -33,8 +33,7 @@ resource "aws_dlm_lifecycle_policy" "sqlite_data" {
     target_tags    = local.backup_tags
 
     # DLM 시각은 UTC다. 18:00 UTC는 다음 날 03:00 KST다.
-    # DLM은 스냅샷을 찍은 스케줄의 이름으로 관리한다.
-    # 이름을 바꾸면 이미 찍힌 스냅샷은 보관 기간이 지나도 자동으로 지워지지 않으므로, 보관 기간을 바꿔도 이름은 그대로 둔다.
+    # 이름을 바꾸면 그전에 찍힌 스냅샷은 자동으로 지워지지 않으므로 직접 지워야 한다.
     schedule {
       name = "daily"
 
