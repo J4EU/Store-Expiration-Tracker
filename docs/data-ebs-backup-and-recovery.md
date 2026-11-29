@@ -153,6 +153,7 @@ RPO는 최대 한 회차(그날 입력분)다.
 
 - [Issue #98](https://github.com/J4EU/Store-Expiration-Tracker/issues/98)
 - [Issue #130](https://github.com/J4EU/Store-Expiration-Tracker/issues/130)
+- [ADR-0002](adr/0002-set-rpo-to-one-session-and-use-time-based-recovery-rules.md)
 - [ADR-0003](adr/0003-remove-monthly-snapshots-and-use-event-based-manual-snapshots.md)
 - [Issue #81](https://github.com/J4EU/Store-Expiration-Tracker/issues/81)
 - [Data EBS Lifecycle](decisions/data-ebs-lifecycle.md)
