@@ -56,6 +56,8 @@ aws ec2 stop-instances --instance-ids "$INSTANCE_ID"
 aws ec2 wait instance-stopped --instance-ids "$INSTANCE_ID"
 ```
 
+교체하기 전에 기존 볼륨의 수동 스냅샷을 찍는다. [EC2 Manual Deploy Runbook](ec2-manual-deploy.md)의 11-1에서 `EVENT=snapshot-restore`, `BACKUP_TAG=store-expiration-tracker-sqlite-data`, `VOL_ID="$OLD_VOL"`로 두고, 이미 stop했으므로 `stop-instances`와 `wait instance-stopped` 두 줄은 건너뛰고 스냅샷 생성과 오래된 스냅샷 정리만 한다.
+
 ### 2. 새 볼륨 생성 [로컬]
 
 `Backup` 태그가 없으면 DLM이 새 볼륨을 찍지 않는다. 생성할 때 함께 붙인다.
