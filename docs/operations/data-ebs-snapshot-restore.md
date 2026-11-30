@@ -36,7 +36,7 @@ aws ec2 describe-snapshots --owner-ids self --region ap-northeast-2 \
 cd infra
 export AWS_DEFAULT_REGION=ap-northeast-2
 NEW_AZ=ap-northeast-2a   # data-ebs/terraform.tfvars의 availability_zone과 같아야 한다.
-SNAP_ID=<snapshot-id>
+RESTORE_SNAP_ID=<snapshot-id>
 OLD_VOL=$(terraform -chdir=data-ebs output -raw data_volume_id)
 INSTANCE_ID=$(terraform output -raw instance_id)
 ```
@@ -44,7 +44,7 @@ INSTANCE_ID=$(terraform output -raw instance_id)
 네 값이 모두 채워졌는지 확인한다.
 
 ```bash
-echo "$NEW_AZ $SNAP_ID $OLD_VOL $INSTANCE_ID"
+echo "$NEW_AZ $RESTORE_SNAP_ID $OLD_VOL $INSTANCE_ID"
 ```
 
 ### 1. EC2 stop [로컬]
@@ -64,7 +64,7 @@ aws ec2 wait instance-stopped --instance-ids "$INSTANCE_ID"
 
 ```bash
 NEW_VOL=$(aws ec2 create-volume \
-  --snapshot-id "$SNAP_ID" --availability-zone "$NEW_AZ" --volume-type gp3 \
+  --snapshot-id "$RESTORE_SNAP_ID" --availability-zone "$NEW_AZ" --volume-type gp3 \
   --tag-specifications 'ResourceType=volume,Tags=[{Key=Name,Value=store-expiration-tracker-sqlite-data},{Key=Backup,Value=store-expiration-tracker-sqlite-data}]' \
   --query VolumeId --output text)
 aws ec2 wait volume-available --volume-ids "$NEW_VOL"
