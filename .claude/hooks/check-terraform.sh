@@ -15,7 +15,7 @@ nl=$'\n'
 problems=""
 context=""
 
-if fmt_out=$(terraform fmt "$file" 2>&1); then
+if fmt_out=$(terraform fmt -no-color "$file" 2>&1); then
   # fmt는 파일을 고쳤을 때만 파일 이름을 출력한다.
   if [ -n "$fmt_out" ]; then
     context="terraform fmt가 ${file}의 형식을 고쳤다. 다시 편집하기 전에 파일을 다시 읽어라."

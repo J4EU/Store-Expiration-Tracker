@@ -22,9 +22,29 @@ AWS_VALUE_OPTIONS = {
     "--cli-binary-format",
 }
 
-# 실제 명령 앞에 붙어 그 명령을 그대로 실행하는 래퍼.
-WRAPPERS = {"sudo", "env", "command", "exec", "time", "nohup", "xargs", "builtin"}
+# 실제 명령 앞에 붙어 그 명령을 그대로 실행하는 래퍼와, 그 래퍼에서 값을 하나 받는 옵션.
+# sudo -u root 의 root 처럼 옵션 값을 명령 이름으로 보지 않도록 값까지 건너뛴다.
+WRAPPERS = {
+    "sudo": {"-u", "-g", "-h", "-p", "-C", "-D", "-r", "-t", "-T", "-U"},
+    "env": {"-u", "-C"},
+    "xargs": {"-I", "-L", "-n", "-P", "-s", "-E", "-d", "-a"},
+    "time": {"-f", "-o"},
+    "nice": {"-n"},
+    "timeout": {"-s", "-k"},
+    "exec": {"-a"},
+    "command": set(),
+    "nohup": set(),
+    "builtin": set(),
+}
+# timeout 600 terraform apply 처럼 옵션 뒤에 위치 인자를 하나 더 받는 래퍼.
+WRAPPER_POSITIONAL_ARGS = {"timeout": 1}
+# 명령 앞에 오는 셸 키워드. if terraform apply; then ... 의 if 처럼 건너뛰고 뒤의 명령을 본다.
+SHELL_KEYWORDS = {"if", "then", "else", "elif", "do", "while", "until", "!", "{"}
 SHELLS = {"sh", "bash", "zsh"}
+# bash -c, bash -lc, bash -ec 처럼 c가 들어간 짧은 옵션 묶음.
+SHELL_COMMAND_FLAG = re.compile(r"^-[A-Za-z]*c[A-Za-z]*$")
+MAX_DEPTH = 3
+UNPARSABLE = "해석할 수 없는 terraform·aws 명령"
 # 이 문자로만 이루어진 토큰(&&, ;, |, 줄바꿈 등)은 명령 사이의 구분자로 본다.
 PUNCTUATION = "();|&\n"
 ASSIGNMENT = re.compile(r"^[A-Za-z_][A-Za-z0-9_]*=")
@@ -45,8 +65,35 @@ def strip_heredoc_bodies(command):
     return "\n".join(lines)
 
 
+def extract_substitutions(command):
+    # $( ) 와 백틱 안의 명령을 꺼낸다. 큰따옴표 안에 있어도 실제로 실행되므로 따로 검사한다.
+    found = []
+    index = 0
+    while index < len(command):
+        if command.startswith("$(", index):
+            depth = 1
+            end = index + 2
+            while end < len(command) and depth:
+                if command[end] == "(":
+                    depth += 1
+                elif command[end] == ")":
+                    depth -= 1
+                end += 1
+            found.append(command[index + 2:end - 1] if depth == 0 else command[index + 2:])
+            index = end
+        elif command[index] == "`":
+            end = command.find("`", index + 1)
+            if end == -1:
+                found.append(command[index + 1:])
+                break
+            found.append(command[index + 1:end])
+            index = end + 1
+        else:
+            index += 1
+    return found
+
+
 def tokenize(command):
-    command = strip_heredoc_bodies(command)
     # 백슬래시로 이어 쓴 줄은 한 명령이므로 줄바꿈 구분자로 보지 않게 먼저 합친다.
     command = command.replace("\\\n", " ")
     # $( ) 와 백틱 안의 명령도 각각 하나의 명령으로 보이도록 구분자로 바꾼다.
@@ -77,16 +124,29 @@ def split_segments(tokens):
 def strip_wrappers(words):
     while words:
         head = words[0]
-        if ASSIGNMENT.match(head):
+        wrapper = os.path.basename(head)
+        if ASSIGNMENT.match(head) or head in SHELL_KEYWORDS:
             words = words[1:]
-        elif os.path.basename(head) in WRAPPERS:
+        elif wrapper in WRAPPERS:
             words = words[1:]
-            # env -i, sudo -u user 같은 래퍼 옵션은 건너뛴다.
+            # env -i, sudo -u user 같은 래퍼 옵션은 값까지 건너뛴다.
             while words and words[0].startswith("-"):
+                option = words[0]
                 words = words[1:]
+                if option in WRAPPERS[wrapper] and words:
+                    words = words[1:]
+            words = words[WRAPPER_POSITIONAL_ARGS.get(wrapper, 0):]
         else:
             break
     return words
+
+
+def shell_command_string(args):
+    # bash -c '...', bash -lc '...' 에서 실행할 명령 문자열을 찾는다.
+    for index, arg in enumerate(args):
+        if SHELL_COMMAND_FLAG.match(arg):
+            return args[index + 1] if index + 1 < len(args) else None
+    return None
 
 
 def check_terraform(args):
@@ -124,8 +184,14 @@ def check_aws(args):
 
 
 def find_blocked(command, depth=0):
-    if depth > 3:
-        return None
+    if depth > MAX_DEPTH:
+        # 너무 깊이 중첩된 명령은 해석하지 않고 막는다.
+        return UNPARSABLE
+    command = strip_heredoc_bodies(command)
+    for inner in extract_substitutions(command):
+        blocked = find_blocked(inner, depth + 1)
+        if blocked:
+            return blocked
     for words in split_segments(tokenize(command)):
         words = strip_wrappers(words)
         if not words:
@@ -137,10 +203,10 @@ def find_blocked(command, depth=0):
             blocked = check_terraform(args)
         elif name == "aws":
             blocked = check_aws(args)
-        elif name in SHELLS and "-c" in args:
-            index = args.index("-c")
-            if index + 1 < len(args):
-                blocked = find_blocked(args[index + 1], depth + 1)
+        elif name in SHELLS:
+            inner = shell_command_string(args)
+            if inner is not None:
+                blocked = find_blocked(inner, depth + 1)
         elif name == "eval":
             blocked = find_blocked(" ".join(args), depth + 1)
         if blocked:
@@ -169,7 +235,7 @@ def main():
         blocked = find_blocked(command)
     except ValueError:
         # 따옴표가 맞지 않는 등 해석할 수 없으면 안전하게 막는다.
-        blocked = "해석할 수 없는 terraform·aws 명령"
+        blocked = UNPARSABLE
 
     if blocked:
         deny(
