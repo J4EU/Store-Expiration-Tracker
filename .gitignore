@@ -21,7 +21,7 @@ terraform.tfvars
 
 *.svg
 
-# Git으로 추적하지 않는 로컬 작업공간
-.scratch/
 .DS_Store
-.context
+
+# Git으로 추적하지 않는 개인 작업 공간 (용도와 정리 규칙은 CLAUDE.md 참고)
+.desk/
