@@ -24,7 +24,7 @@
 
 ## Issue / Pull Request
 
-- Issue와 PR은 `.github/` 아래 템플릿 구조를 따르고, 사용자가 초안을 승인한 뒤에 생성한다.
+- Issue와 PR은 `.github/` 아래 템플릿 구조를 따른다.
 - 이슈 상태, 담당자, 라벨은 사용자가 직접 관리한다.
 
 ## Git
