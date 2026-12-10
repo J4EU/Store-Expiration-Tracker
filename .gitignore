@@ -19,6 +19,7 @@ crash.log
 crash.*.log
 terraform.tfvars
 *.tfplan*
+tfplan*
 
 .DS_Store
 
