@@ -18,8 +18,8 @@ frontend/.vite/
 crash.log
 crash.*.log
 terraform.tfvars
-
-*.svg
+*.tfplan*
+tfplan*
 
 .DS_Store
 
