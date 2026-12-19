@@ -176,7 +176,6 @@ const dashboard = reactive({
 const archivedItems = ref([]);
 const productDrafts = reactive({});
 const expirationDrafts = reactive({});
-const discardDrafts = reactive({});
 const uncheckedDrafts = reactive({});
 const archiveSearchDraft = ref("");
 const barcodeInputRef = ref(null);
@@ -640,11 +639,8 @@ async function clearCategoryEdit(item) {
 
 async function submitDiscard(item) {
   try {
-    const draft = discardDrafts[item.id] ?? { quantity: 1 };
-
     await createDiscard({
       product_id: item.id,
-      quantity: Number(draft.quantity),
     });
     await loadDashboard();
   } catch (error) {
@@ -728,14 +724,6 @@ async function submitRestore(item) {
       errorMessage.value = message;
     });
   }
-}
-
-function ensureDiscardDraft(itemId) {
-  if (!discardDrafts[itemId]) {
-    discardDrafts[itemId] = { quantity: 1 };
-  }
-
-  return discardDrafts[itemId];
 }
 
 function ensureUncheckedDraft(itemId) {
@@ -1102,12 +1090,6 @@ onBeforeUnmount(() => {
                   <span class="compact-category"
                     >카테고리 {{ normalizeCategory(item.category) }}</span
                   >
-                  <input
-                    v-model="ensureDiscardDraft(item.id).quantity"
-                    class="compact-quantity"
-                    type="number"
-                    min="1"
-                  />
                   <button
                     class="primary-button rack-button compact-submit"
                     type="submit"
