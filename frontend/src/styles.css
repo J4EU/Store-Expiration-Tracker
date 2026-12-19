@@ -729,7 +729,6 @@ input[type="date"]::-webkit-date-and-time-value {
     minmax(96px, auto)
     minmax(112px, auto)
     minmax(92px, 0.78fr)
-    56px
     84px
     84px;
   align-items: center;
@@ -758,14 +757,8 @@ input[type="date"]::-webkit-date-and-time-value {
   font-weight: 600;
 }
 
-.compact-date,
-.compact-quantity {
+.compact-date {
   min-width: 0;
-}
-
-.compact-quantity {
-  width: 56px;
-  text-align: center;
 }
 
 .date-input-shell {
@@ -918,8 +911,7 @@ input[type="date"]::-webkit-date-and-time-value {
 }
 
 .compact-rack .text-date-input,
-.compact-rack input[type="date"],
-.compact-rack input[type="number"] {
+.compact-rack input[type="date"] {
   padding: 7px 9px;
   min-height: 34px;
   border-radius: 11px;
