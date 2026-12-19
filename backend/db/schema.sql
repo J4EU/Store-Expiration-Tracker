@@ -33,19 +33,6 @@ CREATE TABLE IF NOT EXISTS expiration_states (
         ON DELETE RESTRICT
 );
 
-CREATE TABLE IF NOT EXISTS discard_histories (
-    id INTEGER PRIMARY KEY,
-    product_id INTEGER NOT NULL,
-    discarded_date TEXT NOT NULL
-        CHECK (
-            discarded_date GLOB '[0-9][0-9][0-9][0-9]-[0-9][0-9]-[0-9][0-9]'
-            AND date(discarded_date) IS NOT NULL
-        ),
-    quantity INTEGER NOT NULL CHECK (quantity > 0),
-    FOREIGN KEY (product_id) REFERENCES products (id)
-        ON DELETE RESTRICT
-);
-
 CREATE TABLE IF NOT EXISTS users (
     id INTEGER PRIMARY KEY,
     username TEXT NOT NULL UNIQUE
@@ -84,9 +71,6 @@ CREATE INDEX IF NOT EXISTS idx_products_barcode
 
 CREATE INDEX IF NOT EXISTS idx_expiration_states_expiration_date
     ON expiration_states (expiration_date);
-
-CREATE INDEX IF NOT EXISTS idx_discard_histories_product_date
-    ON discard_histories (product_id, discarded_date);
 
 CREATE INDEX IF NOT EXISTS idx_users_username
     ON users (username);

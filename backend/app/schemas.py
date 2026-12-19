@@ -53,13 +53,10 @@ class DashboardResponse(BaseModel):
 
 class DiscardCreate(BaseModel):
     product_id: int
-    quantity: int = Field(gt=0)
 
 
 class DiscardResponse(BaseModel):
     product: ProductSummary
-    discarded_date: date
-    quantity: int
 
 
 class NoDiscardCreate(BaseModel):

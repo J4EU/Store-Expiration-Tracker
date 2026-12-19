@@ -463,8 +463,6 @@ def create_discard(
     payload: DiscardCreate,
     _: object = Depends(require_authenticated_user),
 ) -> DiscardResponse:
-    discarded_date = date.today()
-
     with get_connection() as connection:
         product = _fetch_product(connection, payload.product_id)
 
@@ -479,18 +477,6 @@ def create_discard(
                 status_code=status.HTTP_400_BAD_REQUEST,
                 detail="discard is allowed only for active products",
             )
-
-        connection.execute(
-            """
-            INSERT INTO discard_histories (product_id, discarded_date, quantity)
-            VALUES (?, ?, ?)
-            """,
-            (
-                payload.product_id,
-                discarded_date.isoformat(),
-                payload.quantity,
-            ),
-        )
 
         connection.execute(
             """
@@ -509,11 +495,7 @@ def create_discard(
             detail="failed to update product state",
         )
 
-    return DiscardResponse(
-        product=updated_product,
-        discarded_date=discarded_date,
-        quantity=payload.quantity,
-    )
+    return DiscardResponse(product=updated_product)
 
 
 @app.post(
