@@ -23,5 +23,6 @@ tfplan*
 
 .DS_Store
 
-# Git으로 추적하지 않는 개인 작업 공간
+# Git으로 추적하지 않는 개인 작업 공간 및 로컬 에이전트 설정
 .desk/
+.claude/
