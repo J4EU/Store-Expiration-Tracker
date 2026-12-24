@@ -131,7 +131,7 @@ import sqlite3
 c = sqlite3.connect('file:/app/data/store_expiration_tracker.db?mode=ro', uri=True)
 print(c.execute('PRAGMA integrity_check').fetchall())
 print(c.execute('PRAGMA foreign_key_check').fetchall())
-for t in ('products', 'expiration_states', 'discard_histories'):
+for t in ('products', 'expiration_states'):
     print(t, c.execute('SELECT count(*) FROM ' + t).fetchone()[0])
 "
 ```
@@ -177,7 +177,7 @@ aws ec2 restore-snapshot-from-recycle-bin --snapshot-id <snapshot-id>
 2026-11-26에 볼륨 전체 교체 절차를 실행했다([Issue #98](https://github.com/J4EU/Store-Expiration-Tracker/issues/98)).
 
 - 시나리오: 테스트 상품 1개를 SQL로 지운 뒤, 지우기 전에 생성된 03:13 자동 스냅샷으로 복원했다.
-- 결과: `integrity_check`는 `ok`, `foreign_key_check`는 위반 없음. 상품·소비기한·폐기 이력이 지우기 전과 같았고, 화면에서 지운 상품이 다시 보였다.
+- 결과: `integrity_check`는 `ok`, `foreign_key_check`는 위반 없음. 상품·소비기한과 당시 존재하던 폐기 이력이 지우기 전과 같았고, 화면에서 지운 상품이 다시 보였다.
 - data-ebs import 후 plan은 `No changes`, infra plan은 `aws_volume_attachment` 교체 1건뿐이었다. EC2는 교체되지 않았다.
 
 | 구간 | 시각(KST) |
