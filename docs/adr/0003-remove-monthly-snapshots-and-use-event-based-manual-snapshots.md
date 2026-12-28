@@ -1,6 +1,6 @@
 # ADR-0003: Data EBS의 월간 스냅샷을 없애고, 그 역할을 이벤트 기반 수동 스냅샷으로 대체한다
 
-- 상태: 승인됨 <!-- 승인됨 | 대체됨 (ADR-XXXX) -->
+- 상태: 승인됨
 - 날짜: 2026-11-27
 
 > 참고: 이 문서 작성 이후 [ADR-0004](0004-stop-storing-discard-history-and-quantity.md)로 폐기 이력 저장을 제거했다. 아래 본문은 결정 당시의 기록으로 유지한다.
@@ -68,3 +68,10 @@ DB 파일은 읽히지만 일부 상품의 값만 조용히 깨지는 저장 계
 - 다음 경우에 이 결정을 재검토한다.
   - 배포 같은 이벤트가 잦아질 때
   - 이벤트 직전 수동 스냅샷을 자동화할 때
+
+## 참고
+
+- [Issue #98](https://github.com/J4EU/Store-Expiration-Tracker/issues/98): Data EBS 백업·복구 전략을 정하고 스냅샷을 적용한다
+- [Issue #113](https://github.com/J4EU/Store-Expiration-Tracker/issues/113): AWS 계정이 통째로 사라지면 상품 목록을 되살릴 사본이 없다
+- [PR #129](https://github.com/J4EU/Store-Expiration-Tracker/pull/129): feat: Data EBS 스냅샷 백업과 복구 전략 적용
+- [Issue #130](https://github.com/J4EU/Store-Expiration-Tracker/issues/130): Data EBS 스냅샷 보관 기간을 다시 정하고 사건 직전 수동 스냅샷을 도입한다
