@@ -1,5 +1,7 @@
 # Discard History Scope
 
+- 상태: 대체됨 ([ADR-0004](../adr/0004-stop-storing-discard-history-and-quantity.md))
+
 ## 현재 선택
 
 `discard_histories`에는 실제로 폐기한 수량이 0보다 큰 사건만 저장한다. `폐기 없음`은 실제 폐기 이력으로 저장하지 않고, 폐기 당시 소비기한 snapshot도 현재는 저장하지 않는다.
