@@ -1,6 +1,6 @@
 # ADR-0002: RPO는 최대 한 회차로 확정하고 RTO 대신 시각 기준 복구 규칙을 쓴다
 
-- 상태: 승인됨 <!-- 승인됨 | 대체됨 (ADR-XXXX) -->
+- 상태: 승인됨
 - 날짜: 2026-11-26
 
 > 참고: 이 문서 작성 이후 [ADR-0004](0004-stop-storing-discard-history-and-quantity.md)로 폐기 이력 저장을 제거했다. 아래 본문은 결정 당시의 기록으로 유지한다.
@@ -98,3 +98,10 @@ MTD도 같은 이유로 두지 않는다. 22:30은 원래 마감·stop 예정 �
   - 실사용 시작 시각(21:00)이 바뀔 때
   - 근무 일정이 바뀌어 쉬는 날이 잦아지거나 길어질 때
   - 복구가 필요한 날이 실제로 잦아질 때
+
+## 참고
+
+- [Issue #98](https://github.com/J4EU/Store-Expiration-Tracker/issues/98): Data EBS 백업·복구 전략을 정하고 스냅샷을 적용한다
+- [Issue #110](https://github.com/J4EU/Store-Expiration-Tracker/issues/110): Data EBS가 mount되지 않아도 앱이 Root EBS에 빈 DB를 만들고 정상처럼 뜬다
+- [Issue #113](https://github.com/J4EU/Store-Expiration-Tracker/issues/113): AWS 계정이 통째로 사라지면 상품 목록을 되살릴 사본이 없다
+- [Issue #114](https://github.com/J4EU/Store-Expiration-Tracker/issues/114): 스냅샷이 비정상적으로 저장돼도 알아챌 방법이 없다
