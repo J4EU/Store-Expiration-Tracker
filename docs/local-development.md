@@ -75,3 +75,33 @@ API의 정확한 endpoint와 요청·응답 형태는 실행 중인 `http://loca
 - Backend를 새 셸에서 다시 실행하면 `.env`를 다시 불러와야 한다.
 - `SESSION_COOKIE_SECURE=false`는 로컬 HTTP 개발용 설정이다. production 설정이나 실제 production 검증을 뜻하지 않는다.
 - Frontend 요청이 실패하면 Backend가 `8000` 포트에서 실행 중인지, `frontend/.env`의 `VITE_API_BASE_URL`이 `/api`인지, Vite 개발 서버를 다시 시작해야 하는 변경이 있었는지 확인한다.
+
+## Docker Compose로 로컬 실행
+
+개발 서버 대신 저장소 루트의 `compose.yaml`로 Nginx와 Backend를 함께 띄워 로컬 HTTP 환경에서 확인할 수 있다. Docker와 Docker Compose가 필요하다.
+
+1. 환경 변수 파일을 준비한다. (`deploy/compose-local/backend.env`는 `.gitignore` 대상이다.)
+
+```bash
+cp deploy/compose-local/backend.env.example deploy/compose-local/backend.env
+```
+
+2. `deploy/compose-local/backend.env`에서 `ADMIN_PASSWORD`와 `SESSION_SECRET`을 로컬 전용 값으로 바꾼다.
+3. 저장소 루트에서 컨테이너를 빌드하고 백그라운드로 실행한다.
+
+```bash
+docker compose up --build --wait
+```
+
+4. 명령이 완료되면 브라우저에서 `http://localhost`에 접속한다.
+   - Nginx가 `80` 포트에서 프론트엔드 정적 파일과 `/api/*` 프록시를 함께 처리한다.
+   - `deploy/compose-local/backend.env.example` 기본값은 `API_DOCS_ENABLED=false`이므로 OpenAPI 문서(`/docs`)는 열리지 않는다.
+   - SQLite DB는 `compose.yaml`의 named volume(`sqlite_data`)에 저장된다.
+
+종료할 때는 아래 명령을 실행한다.
+
+```bash
+docker compose down
+```
+
+로컬 Compose용 `sqlite_data` 볼륨까지 함께 삭제하려면 `docker compose down -v`를 사용한다. 이 구성도 `SESSION_COOKIE_SECURE=false`와 `80` 포트만 쓰는 로컬 HTTP용이며, TLS와 Data EBS bind mount를 쓰는 EC2 구성(`compose.ec2.yaml`)과는 다르다.
