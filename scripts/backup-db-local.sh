@@ -39,30 +39,46 @@ EC2의 운영 SQLite DB 사본을 맥북 로컬로 내려받고 무결성을 검
 EOF
 }
 
+require_value() {
+  local opt="$1"
+  local val="${2-}"
+  if [[ -z "${val}" || "${val}" == -* ]]; then
+    echo "오류: ${opt} 옵션에 올바른 값이 필요합니다." >&2
+    usage >&2
+    exit 1
+  fi
+}
+
 while [[ $# -gt 0 ]]; do
   case "$1" in
     --host)
-      HOST="${2:?--host 값이 필요합니다}"
+      require_value "$1" "${2-}"
+      HOST="$2"
       shift 2
       ;;
     --user)
-      SSH_USER="${2:?--user 값이 필요합니다}"
+      require_value "$1" "${2-}"
+      SSH_USER="$2"
       shift 2
       ;;
     --key)
-      SSH_KEY="${2:?--key 값이 필요합니다}"
+      require_value "$1" "${2-}"
+      SSH_KEY="$2"
       shift 2
       ;;
     --remote-db)
-      REMOTE_DB="${2:?--remote-db 값이 필요합니다}"
+      require_value "$1" "${2-}"
+      REMOTE_DB="$2"
       shift 2
       ;;
     --backup-dir)
-      LOCAL_DIR="${2:?--backup-dir 값이 필요합니다}"
+      require_value "$1" "${2-}"
+      LOCAL_DIR="$2"
       shift 2
       ;;
     --keep)
-      KEEP_COUNT="${2:?--keep 값이 필요합니다}"
+      require_value "$1" "${2-}"
+      KEEP_COUNT="$2"
       shift 2
       ;;
     -h|--help)
