@@ -27,6 +27,7 @@
 - [EC2 Manual Deploy Measurement](operations/ec2-manual-deploy-measurement.md)
 - [EC2 인증서 백업·복원](operations/ec2-cert-backup-restore.md)
 - [Data EBS 스냅샷 복원](operations/data-ebs-snapshot-restore.md)
+- [로컬 SQLite 사본 백업·대체 조회](operations/local-db-backup-and-fallback-query.md)
 
 ## 그 밖의 문서
 

@@ -8,7 +8,8 @@
 
 이 문서에서 다루지 않는 것은 아래 이슈에서 다룬다.
 
-- AWS 밖 사본: [Issue #113](https://github.com/J4EU/Store-Expiration-Tracker/issues/113)
+- AWS 밖 로컬 사본 백업·대체 조회: [로컬 SQLite 사본 백업·대체 조회](operations/local-db-backup-and-fallback-query.md) ([Issue #113](https://github.com/J4EU/Store-Expiration-Tracker/issues/113))
+- 로컬 사본 복원 절차·검증: [Issue #173](https://github.com/J4EU/Store-Expiration-Tracker/issues/173)
 - 매일 무결성 검사: [Issue #112](https://github.com/J4EU/Store-Expiration-Tracker/issues/112)
 - 스냅샷 이상 감지: [Issue #114](https://github.com/J4EU/Store-Expiration-Tracker/issues/114)
 - 자격 증명 유출 시 스냅샷 삭제 방지: [Issue #125](https://github.com/J4EU/Store-Expiration-Tracker/issues/125)
@@ -100,7 +101,7 @@ RPO는 최대 한 회차(그날 입력분)다.
 ### 대체 조회
 
 - 폐기 처리(재고 감소)는 POS로 할 수 있지만, "오늘 소비기한이 끝나는 상품" 확인은 이 서비스에만 의존한다. 그래서 복구가 늦어지면 대체 조회가 필요하다.
-- 대체 수단은 #113의 로컬 사본을 읽기 전용으로 조회하는 쿼리다. 쿼리는 화면의 "오늘 처리" 규칙(지난 상품, 오늘, 내일 유제품)을 옮긴 것이다.
+- 대체 수단은 [로컬 SQLite 사본 백업·대체 조회](operations/local-db-backup-and-fallback-query.md)의 읽기 전용 `sqlite3` 쿼리다. 쿼리는 화면의 "오늘 처리" 규칙(지난 상품, 오늘, 내일 유제품)을 옮긴 것이다. 실데이터 이전 후 앱 화면과의 대조 검증은 [Issue #174](https://github.com/J4EU/Store-Expiration-Tracker/issues/174)에서 진행한다.
 - 21:30으로 정한 것은 업무 흐름이 끊기지 않게 하기 위해서다. 22:30 마감 전에 그날 소비기한 확인을 끝내야 하고, 21:40~22:10에 냉장 물류가 들어온다.
 - 라인을 직접 확인하는 방법은 최소 2시간, 실제로는 3~4시간 이상 걸려 대체 수단에서 제외했다.
 
@@ -134,10 +135,10 @@ RPO는 최대 한 회차(그날 입력분)다.
 - 보관 기간보다 늦게 발견한 손상은 복구할 수 없다.
 - 사건 직전 스냅샷은 사람이 찍으므로 깜빡하면 남지 않는다. 이때는 사건 바로 전 회차의 일간 스냅샷과 대조하고, 그 회차 이후의 정상 입력분이 비교 결과에 섞인다. 일간 스냅샷은 7일 보관이므로 그 안에 알아차려야 한다.
 - 문제를 알아차리기 전에 사건이 두 번 더 일어나면, 문제를 일으킨 사건 직전의 스냅샷이 먼저 지워질 수 있다.
-- 스냅샷이 같은 계정·리전에만 있어, 계정이 정지되거나 해지되면 볼륨과 함께 사라진다. AWS 밖 사본(#113)으로 대비한다.
+- 스냅샷이 같은 계정·리전에만 있어, 계정이 정지되거나 해지되면 볼륨과 함께 사라진다. AWS 밖 로컬 사본([로컬 SQLite 사본 백업·대체 조회](operations/local-db-backup-and-fallback-query.md))으로 대비하며, 로컬 사본에서의 복원 절차와 검증은 [Issue #173](https://github.com/J4EU/Store-Expiration-Tracker/issues/173)에서 다룬다.
 - 보관 기간이 지나 DLM이 지운 스냅샷도 Recycle Bin에 21일 남는다. 그동안 같은 요금이 나오고, 일간 스냅샷은 최대 약 28일 남는다.
 - 자격 증명을 가진 침입자가 Recycle Bin 규칙까지 끄고 스냅샷을 지우는 경우는 막지 못한다(#125).
-- #113이 끝나기 전에는 대체 수단이 없어, 22:30 마감 전에 그날 소비기한을 확인하지 못할 수 있다. 그래서 #113은 실데이터 마이그레이션(실제 운영 시작) 전에 끝낸다.
+- 로컬 사본 백업은 수동 실행이므로 맥북을 가져가지 않거나 실행을 빠뜨린 날에는 로컬 사본이 최신 상태보다 뒤처질 수 있다. 또한 실데이터 이전 후 앱 화면과 대체 조회 쿼리의 대조 검증은 [Issue #174](https://github.com/J4EU/Store-Expiration-Tracker/issues/174)에서 마쳐야 한다.
 
 ## 재검토 조건
 
@@ -146,7 +147,7 @@ RPO는 최대 한 회차(그날 입력분)다.
 - 근무 일정이 바뀌어 쉬는 날이 잦아지거나 길어질 때
 - 복구가 필요한 날이 실제로 잦아질 때
 - POS나 진열대 등 외부에서 되살릴 수 없고 이 DB에만 있는 데이터가 늘어날 때
-- #113의 로컬 사본이 생길 때(Recycle Bin 보존 기간)
+- 로컬 사본 운영이 안정화될 때(Recycle Bin 21일 보존 기간 축소 여부 재검토)
 - 배포 같은 사건이 잦아지거나, 사건 직전 수동 스냅샷을 자동화할 때
 
 ## References
